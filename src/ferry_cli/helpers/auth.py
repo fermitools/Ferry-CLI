@@ -8,10 +8,12 @@ from typing import List, Optional, Tuple
 import requests
 
 try:
+    from ferry_cli.helpers.constants import DEFAULT_TIMEOUT
     from ferry_cli.helpers.debug_level import DebugLevel
     from ferry_cli.helpers.ferry_parser import FerryParser
     from ferry_cli.version import request_project_info
 except ImportError:
+    from helpers.constants import DEFAULT_TIMEOUT  # type: ignore
     from helpers.debug_level import DebugLevel  # type: ignore
     from helpers.ferry_parser import FerryParser  # type: ignore
     from version import request_project_info  # type: ignore
@@ -225,6 +227,12 @@ def get_auth_parser() -> "FerryParser":
         nargs=0,
         help="Get Ferry CLI version",
         action=request_project_info("version"),
+    )
+    auth_parser.add_argument(
+        "--timeout",
+        type=int,
+        default=DEFAULT_TIMEOUT,
+        help="Request timeout in seconds (default: 30)",
     )
     return auth_parser
 

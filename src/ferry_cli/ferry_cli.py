@@ -21,6 +21,7 @@ try:
         set_auth_from_args,
         get_auth_parser,
     )
+    from ferry_cli.helpers.constants import DEFAULT_TIMEOUT
     from ferry_cli.helpers.debug_level import DebugLevel
     from ferry_cli.helpers.ferry_parser import FerryParser
     from ferry_cli.helpers.supported_workflows import SUPPORTED_WORKFLOWS
@@ -35,6 +36,7 @@ except ImportError:
         set_auth_from_args,
         get_auth_parser,
     )
+    from helpers.constants import DEFAULT_TIMEOUT  # type: ignore
     from helpers.debug_level import DebugLevel  # type: ignore
     from helpers.ferry_parser import FerryParser  # type: ignore
     from helpers.supported_workflows import SUPPORTED_WORKFLOWS  # type: ignore
@@ -50,6 +52,7 @@ class FerryCLI:
         config_path: Optional[pathlib.Path] = None,
         authorizer: Auth = Auth(),
         print_help: bool = False,
+        timeout: int = DEFAULT_TIMEOUT,
     ) -> None:
         """
         Initializes the FerryCLI instance.
@@ -60,6 +63,7 @@ class FerryCLI:
                 a message will be printed indicating that a configuration file is required.
             authorizer (Auth): An instance of the Auth class used for authorization. Defaults to a dummy Auth instance.
             print_help (bool): If True, prints the help message for the CLI and does not run any setup of the FerryCLI class. Defaults to False.
+            timeout (int): Request timeout in seconds (default: 30).
 
         Class Attributes:
             base_url (str): The base URL for the Ferry API.
@@ -71,6 +75,7 @@ class FerryCLI:
             config_path (pathlib.Path): The path to the configuration file.
             configs (dict): Parsed configuration data from the configuration file.
             authorizer (Auth): The authorizer instance used for API authentication.
+            timeout (int): Request timeout in seconds.
 
         Raises:
             ValueError: If the configuration file does not have a base_url specified.
@@ -81,6 +86,7 @@ class FerryCLI:
         self.endpoints: Dict[str, Any] = {}
         self.ferry_api: Optional["FerryAPI"] = None
         self.parser: Optional["FerryParser"] = None
+        self.timeout = timeout
         if print_help:
             self.get_arg_parser().print_help()
             return
@@ -164,6 +170,7 @@ class FerryCLI:
                 "api", "swagger_file_endpoint", fallback=""
             ).strip(' "')
             or None,
+            timeout=self.timeout,
         )
         if update:
             self.ferry_api.get_latest_swagger_file()
@@ -324,6 +331,7 @@ class FerryCLI:
                 base_url=self.base_url,
                 authorizer=self.authorizer,
                 debug_level=debug_level,
+                timeout=self.timeout,
             )
 
         with open(self.ferry_api.swagger_file, "r") as json_file:
@@ -402,6 +410,7 @@ class FerryCLI:
                     "api", "swagger_file_endpoint", fallback=""
                 ).strip(' "')
                 or None,
+                timeout=self.timeout,
             )
 
         if args.endpoint:
@@ -703,6 +712,7 @@ def main() -> None:
             config_path=config_path,
             authorizer=set_auth_from_args(auth_args),
             base_url=auth_args.server,
+            timeout=auth_args.timeout,
         )
         ferry_cli.setup_FerryAPI(
             debug_level=auth_args.debug_level,
