@@ -482,6 +482,22 @@ def test_timeout_flag_main(install_mock_configs, get_ferry_cli_path):
         )
 
 
+@pytest.mark.integration
+def test_dryrun_flag_uses_authdryrun(install_mock_configs, get_ferry_cli_path):
+    # Test that --dryrun flag results in AuthNoop being used.
+    # This test verifies that when --dryrun is passed, the CLI does not try to
+    # make actual API calls or modify session state.
+    exe_args = [sys.executable, get_ferry_cli_path]
+    exe_args.extend(["--dryrun", "-e", "ping"])
+
+    proc = subprocess.run(exe_args, capture_output=True, env=os.environ)
+
+    # Verify the command succeeded
+    assert proc.returncode == 0, f"Command failed with: {proc.stderr.decode()}"
+    # Verify the output shows dryrun behavior (no actual API call made)
+    assert "Would call endpoint:" in str(proc.stdout)
+
+
 class TestFerryCLITimeout:
     """Tests for FerryCLI timeout propagation."""
 

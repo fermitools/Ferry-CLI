@@ -21,6 +21,7 @@ except ImportError:
 
 __all__ = [
     "Auth",
+    "AuthNoop",
     "DEFAULT_CA_DIR",
     "get_default_token_string",
     "get_default_cert_path",
@@ -163,6 +164,21 @@ class AuthCert(Auth):
         return s
 
 
+class AuthNoop(Auth):
+    """This is a callable class for dryrun mode that does NOT modify the requests.Session object.
+    It inherits from Auth but the __call__ method is a no-op, allowing the CLI to run without
+    mutating session state (e.g., adding headers, setting cert/verify)."""
+
+    def __init__(self: "AuthNoop", debug: bool = False) -> None:
+        self.debug = debug
+
+    def __call__(self: "AuthNoop", s: requests.Session) -> requests.Session:
+        """No-op: do not modify the session in dryrun mode"""
+        if self.debug:
+            print("\nDryrun mode: skipping authentication modification\n")
+        return s
+
+
 def get_auth_parser() -> "FerryParser":
     auth_parser = FerryParser.create(
         description="CLI for Ferry API endpoints", add_help=False
@@ -240,7 +256,11 @@ def get_auth_parser() -> "FerryParser":
 def set_auth_from_args(args: Namespace) -> Auth:
     """Set the auth class based on the given arguments"""
     debug = args.debug_level == DebugLevel.DEBUG
-    if args.auth_method == "token":
+    if args.dryrun:
+        if debug:
+            print("\nUsing dryrun auth (no mutation)")
+        return AuthNoop(debug)
+    elif args.auth_method == "token":
         if debug:
             print("\nUsing token auth")
         return AuthToken(args.token_path, debug)
