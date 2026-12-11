@@ -45,7 +45,7 @@ except ImportError:
 
 
 class FerryCLI:
-    # pylint: disable=too-many-instance-attributes
+    # pylint: disable=too-many-instance-attributes, too-many-arguments
     def __init__(
         self: "FerryCLI",
         base_url: Optional[str] = None,

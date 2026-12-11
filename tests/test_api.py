@@ -229,7 +229,9 @@ class TestTimeout:
         assert api.timeout == 60
 
     @pytest.mark.unit
-    def test_timeout_passed_to_request(self, mock_requests_timeout, monkeypatch, tmp_path):
+    def test_timeout_passed_to_request(
+        self, mock_requests_timeout, monkeypatch, tmp_path
+    ):
         """Test that timeout is passed to session.request."""
         import pathlib
         import requests.exceptions
@@ -244,7 +246,9 @@ class TestTimeout:
         def mock_set_swagger_file(self):
             return fake_swagger
 
-        monkeypatch.setattr("ferry_cli.helpers.api.FerryAPI._set_swagger_file", mock_set_swagger_file)
+        monkeypatch.setattr(
+            "ferry_cli.helpers.api.FerryAPI._set_swagger_file", mock_set_swagger_file
+        )
 
         api = FerryAPI(
             base_url="https://test.example.com/",

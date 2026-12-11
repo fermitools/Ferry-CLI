@@ -48,4 +48,3 @@ def mock_requests_timeout(monkeypatch):
         return captured_timeout.copy()
 
     return get_captured_timeout
-
