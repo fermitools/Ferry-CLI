@@ -36,7 +36,7 @@ def install_mock_configs(monkeypatch, tmp_path, request):
     try:
         base_url = request.param
     except AttributeError:
-        base_url = "https://example.com"
+        base_url = "https://example.com:12345/"
 
     config_dir = _config.get_configfile_dir()
     assert config_dir is not None
@@ -460,3 +460,61 @@ def test_server_flag_main(
     assert f"Would call endpoint: {expected_out_url}ping with params" in str(
         proc.stdout
     )
+
+
+@pytest.mark.integration
+def test_timeout_flag_main(install_mock_configs, get_ferry_cli_path):
+    # Test that the --timeout flag is properly accepted by the CLI.
+    # This test verifies the flag is recognized and doesn't cause parse errors.
+    # Note: timeout values must be integers as per the --timeout argument definition.
+
+    for timeout_value in [1, 5, 10]:
+        exe_args = [sys.executable, get_ferry_cli_path]
+        exe_args.extend(["--timeout", str(timeout_value), "--dryrun", "-e", "ping"])
+
+        proc = subprocess.run(exe_args, capture_output=True, env=os.environ)
+
+        # Verify the command succeeded (no parse errors)
+        assert proc.returncode == 0, f"Command failed with: {proc.stderr.decode()}"
+        # The dryrun output confirms the command was parsed correctly
+        assert "Would call endpoint: https://example.com:12345/ping with params" in str(
+            proc.stdout
+        )
+
+
+class TestFerryCLITimeout:
+    """Tests for FerryCLI timeout propagation."""
+
+    @pytest.mark.unit
+    def test_ferry_cli_timeout_attribute(self, tmp_path):
+        """Test that FerryCLI stores timeout attribute."""
+        fake_config_text = """
+[api]
+base_url = https://example.com:12345/
+dev_url = https://example.com:12345/
+"""
+        fake_config = tmp_path / "config.ini"
+        fake_config.write_text(fake_config_text)
+
+        from ferry_cli.ferry_cli import FerryCLI
+
+        cli = FerryCLI(config_path=fake_config, timeout=45)
+        assert cli.timeout == 45
+
+    @pytest.mark.unit
+    def test_ferry_cli_default_timeout(self, tmp_path):
+        """Test that FerryCLI uses default timeout when not specified."""
+        from ferry_cli.helpers.constants import DEFAULT_TIMEOUT
+
+        fake_config_text = """
+[api]
+base_url = https://example.com:12345/
+dev_url = https://example.com:12345/
+"""
+        fake_config = tmp_path / "config.ini"
+        fake_config.write_text(fake_config_text)
+
+        from ferry_cli.ferry_cli import FerryCLI
+
+        cli = FerryCLI(config_path=fake_config)
+        assert cli.timeout == DEFAULT_TIMEOUT

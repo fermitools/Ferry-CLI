@@ -200,6 +200,69 @@ def test_swagger_filename():
     assert api._swagger_filename() == f"swagger_9da5f7c34792d7ef.json"
 
 
+class TestTimeout:
+    """Tests for the timeout configuration."""
+
+    @classmethod
+    def setup_class(cls):
+        cls.auth = fakeAuth()
+
+    @pytest.mark.unit
+    def test_default_timeout(self):
+        """Test that FerryAPI uses the default timeout of 30 seconds."""
+        from ferry_cli.helpers.constants import DEFAULT_TIMEOUT
+
+        api = FerryAPI(
+            base_url="https://test.example.com/", authorizer=self.auth, dryrun=True
+        )
+        assert api.timeout == DEFAULT_TIMEOUT
+
+    @pytest.mark.unit
+    def test_custom_timeout(self):
+        """Test that FerryAPI uses a custom timeout when specified."""
+        api = FerryAPI(
+            base_url="https://test.example.com/",
+            authorizer=self.auth,
+            dryrun=True,
+            timeout=60,
+        )
+        assert api.timeout == 60
+
+    @pytest.mark.unit
+    def test_timeout_passed_to_request(self, mock_requests_timeout, monkeypatch, tmp_path):
+        """Test that timeout is passed to session.request."""
+        import pathlib
+        import requests.exceptions
+
+        get_timeout = mock_requests_timeout
+
+        # Create a fake swagger file in the expected location so the API doesn't try to fetch it
+        fake_swagger = tmp_path / "test_swagger.json"
+        fake_swagger.write_text('{"paths": {}}')
+
+        # Override _set_swagger_file to use our fake file
+        def mock_set_swagger_file(self):
+            return fake_swagger
+
+        monkeypatch.setattr("ferry_cli.helpers.api.FerryAPI._set_swagger_file", mock_set_swagger_file)
+
+        api = FerryAPI(
+            base_url="https://test.example.com/",
+            authorizer=self.auth,
+            dryrun=False,
+            timeout=45,
+        )
+
+        # Now call call_endpoint with dryrun=False but we've mocked Session
+        with pytest.raises(requests.exceptions.Timeout, match="Mocked timeout"):
+            api.call_endpoint("/test")
+
+        # Verify the timeout was correctly passed
+        captured = get_timeout()
+        assert len(captured) == 1, "Expected exactly one request to be made"
+        assert captured[0] == 45, f"Expected timeout 45, got {captured[0]}"
+
+
 # --- test helper functions
 
 
