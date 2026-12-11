@@ -1,3 +1,4 @@
+from argparse import Namespace
 from shutil import copyfile
 from pathlib import Path
 
@@ -5,6 +6,7 @@ import pytest
 from requests import Session
 
 from ferry_cli.helpers import auth
+from ferry_cli.helpers.debug_level import DebugLevel
 
 FAKE_CREDENTIAL_DATA = "fakecredential\n"
 
@@ -116,17 +118,118 @@ class TestAuthCert:
         s = Session()
         authorizer = auth.AuthCert(cert_path=create_fake_credential)
         auth_session = authorizer(s)
-        assert Path(auth_session.cert).read_text() == FAKE_CREDENTIAL_DATA
+        assert Path(str(auth_session.cert)).read_text() == FAKE_CREDENTIAL_DATA
         assert auth_session.verify == auth.DEFAULT_CA_DIR
 
     @pytest.mark.unit
     def test_AuthCert_bad(self):
-        s = Session()
         with pytest.raises(FileNotFoundError):
             auth.AuthCert(cert_path="thispathdoesntexist")
 
     @pytest.mark.unit
     def test_AuthCert_capath_bad(self):
-        s = Session()
         with pytest.raises(FileNotFoundError):
             auth.AuthCert(ca_path="thispathdoesntexist")
+
+
+class TestAuthNoop:
+    @pytest.mark.unit
+    def test_AuthNoop_noop(self):
+        """Test that AuthNoop does not modify the session"""
+        s = Session()
+
+        authorizer = auth.AuthNoop()
+        auth_session = authorizer(s)
+
+        # Verify session was not modified
+        assert auth_session is s  # Same session object
+
+    @pytest.mark.unit
+    def test_AuthNoop_debug(self, capsys):
+        """Test that AuthNoop can print debug info"""
+        s = Session()
+        authorizer = auth.AuthNoop(debug=True)
+        authorizer(s)
+        captured = capsys.readouterr()
+        assert "Dryrun mode: skipping authentication modification" in captured.out
+
+
+@pytest.mark.unit
+class TestSetAuthFromArgs:
+    @pytest.fixture
+    def mock_cert_auth(self, monkeypatch, tmp_path):
+        """Mock AuthCert to avoid file existence checks"""
+        from ferry_cli.helpers.auth import AuthCert
+
+        # Create mock certs dir
+        certs_dir = tmp_path / "certs"
+        certs_dir.mkdir()
+
+        original_init = AuthCert.__init__
+
+        def mock_init(self, cert_path=None, ca_path=None, debug=False):
+            self.debug = debug
+            self.cert_path = str(certs_dir / "fake_cert.pem")
+            self.ca_path = str(certs_dir)
+
+        monkeypatch.setattr(AuthCert, "__init__", mock_init)
+
+    @pytest.fixture
+    def mock_token_auth(self, monkeypatch, create_fake_credential):
+        """Mock token auth to avoid actual file read"""
+        monkeypatch.setattr(auth, "read_in_token", lambda x, y=None: "fake_token")
+        monkeypatch.setenv("BEARER_TOKEN", "fake_token_from_env")
+
+    def test_set_auth_from_args_dryrun(self, mock_token_auth):
+        """Test that --dryrun flag returns AuthNoop"""
+        args = Namespace(
+            auth_method="token",
+            token_path=None,
+            cert_path=None,
+            ca_path=auth.DEFAULT_CA_DIR,
+            debug_level=DebugLevel.NORMAL,
+            dryrun=True,
+        )
+        authorizer = auth.set_auth_from_args(args)
+        assert isinstance(authorizer, auth.AuthNoop)
+
+    def test_set_auth_from_args_token(self, mock_token_auth):
+        """Test that auth_method='token' returns AuthToken (when not dryrun)"""
+        args = Namespace(
+            auth_method="token",
+            token_path=None,
+            cert_path=None,
+            ca_path=auth.DEFAULT_CA_DIR,
+            debug_level=DebugLevel.NORMAL,
+            dryrun=False,
+        )
+        authorizer = auth.set_auth_from_args(args)
+        assert isinstance(authorizer, auth.AuthToken)
+
+    def test_set_auth_from_args_cert(self, mock_cert_auth):
+        """Test that auth_method='cert' returns AuthCert (when not dryrun)"""
+        args = Namespace(
+            auth_method="cert",
+            token_path=None,
+            cert_path=None,
+            ca_path="/fake/ca/path",
+            debug_level=DebugLevel.NORMAL,
+            dryrun=False,
+        )
+        authorizer = auth.set_auth_from_args(args)
+        assert isinstance(authorizer, auth.AuthCert)
+
+    def test_set_auth_from_args_dryrun_with_token_method(self, mock_token_auth):
+        """Test that --dryrun takes precedence over auth_method"""
+        args = Namespace(
+            auth_method="token",
+            token_path=None,
+            cert_path=None,
+            ca_path=auth.DEFAULT_CA_DIR,
+            debug_level=DebugLevel.NORMAL,
+            dryrun=True,
+        )
+        authorizer = auth.set_auth_from_args(args)
+        assert isinstance(authorizer, auth.AuthNoop)
+        # Verify AuthNoop is used even when auth_method is token
+        assert not isinstance(authorizer, auth.AuthToken)

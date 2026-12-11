@@ -7,10 +7,12 @@ import requests  # pylint: disable=import-error
 
 try:
     from ferry_cli.helpers.auth import Auth
+    from ferry_cli.helpers.constants import DEFAULT_TIMEOUT
     from ferry_cli.helpers.debug_level import DebugLevel
     from ferry_cli.config.config import get_configfile_dir, swagger_filename
 except ImportError:
     from helpers.auth import Auth  # type: ignore
+    from helpers.constants import DEFAULT_TIMEOUT  # type: ignore
     from helpers.debug_level import DebugLevel  # type: ignore
     from config.config import get_configfile_dir, swagger_filename  # type: ignore
 
@@ -19,6 +21,7 @@ except ImportError:
 class FerryAPI:
     SWAGGER_JSON_ENDPOINT_DEFAULT = "swagger/swagger.json"
     SUPPORTED_METHODS = set(("get", "post", "put"))
+    # Use the imported DEFAULT_TIMEOUT from helpers.constants
 
     # pylint: disable=too-many-arguments
     def __init__(
@@ -28,6 +31,7 @@ class FerryAPI:
         debug_level: DebugLevel = DebugLevel.NORMAL,
         dryrun: bool = False,
         swagger_endpoint: Optional[str] = None,
+        timeout: int = DEFAULT_TIMEOUT,
     ):
         """
         Parameters:
@@ -36,6 +40,7 @@ class FerryAPI:
             debug_level (DebugLevel): Level of debugging.  Can be DebugLevel.QUIET, DebugLevel.NORMAL, or DebugLevel.DEBUG
             dryrun (bool): Whether or not this is a test run.  If True, the intended URL will be printed, but the HTTP request will not be made
             swagger_endpoint (Optional[str]): The API endpoint (after base_url) to obtain the swagger.json file from the FERRY server.  If set to None, will use the default self.SWAGGER_JSON_ENDPOINT_DEFAULT.
+            timeout (int): Request timeout in seconds (default: 30)
         """
         self.base_url = base_url
         self.authorizer = authorizer
@@ -44,6 +49,7 @@ class FerryAPI:
         self.swagger_endpoint = (
             swagger_endpoint if swagger_endpoint else self.SWAGGER_JSON_ENDPOINT_DEFAULT
         )
+        self.timeout = timeout
         self.swagger_file: pathlib.Path = self._set_swagger_file()
 
         if not self.swagger_file.exists():
@@ -85,6 +91,7 @@ class FerryAPI:
             url=f"{self.base_url}{endpoint}",
             headers=headers,
             params=merged_params,
+            timeout=self.timeout,
         )
 
         if debug:
